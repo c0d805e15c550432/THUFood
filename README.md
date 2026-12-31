@@ -78,17 +78,6 @@ Linux 未设置 XDG 变量时，默认分别使用 `~/.config/THUFood` 和 `~/.l
 
 
 
-## Windows 单文件版
-
-只需分发 `dist\THU-Food-Summary.exe`。双击后等待浏览器打开本机页面，使用期间保留控制台窗口，退出时在窗口中按 `Ctrl+C`。如果浏览器没有自动打开，请复制控制台显示的 URL。首次启动会临时解包，无需另装 Python。请勿随程序分发个人配置、密钥或消费记录。
-
-如需从源码重新打包，在项目根目录使用独立 Python 环境执行以下命令。
-
-```powershell
-python -m pip install -r requirements.txt "pyinstaller>=6"
-python build.py
-```
-
 ## 本地部署
 
 你可以选择以下两种方式部署本项目：
