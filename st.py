@@ -4,13 +4,10 @@ import sys
 from datetime import date
 from pathlib import Path
 import streamlit as st
-import matplotlib.pyplot as plt
-import platform
-import subprocess
+from utils.charts import plot_merchant_spending, plot_monthly_expenditure
 from utils.bonus import get_shower_stats, get_card_stats
 
 from utils.analyze_data import (
-    analyze_patterns,
     get_costs,
     get_max_cost,
     get_monthly_expenditure,
@@ -25,6 +22,7 @@ from utils.ask_gpt import ask_gpt
 from utils.app_paths import records_dir
 from utils.legacy_migration import migrate_legacy_files
 from utils.llm_profiles import (
+    DEFAULT_PROVIDER,
     PRESETS,
     ProfileStoreError,
     delete_profile,
@@ -89,93 +87,6 @@ def create_stat_card(title, value, location, date, comment, emoji=""):
         </div>
     """
 
-def plot_merchant_spending(df_raw):
-    # Group by merchant name and sum the transaction amounts
-    merchant_spending = df_raw.groupby('mername')['txamt'].sum().sort_values(ascending=True)
-    
-    # Set Chinese font based on platform
-    system = platform.system()
-    if system == 'Darwin':  # macOS
-        plt.rcParams['font.sans-serif'] = ['Arial Unicode MS']
-    elif system == 'Linux':
-        # Try to install Noto fonts if not present
-        try:
-            subprocess.run(['apt-get', 'update'], check=True)
-            subprocess.run(['apt-get', 'install', '-y', 'fonts-noto-cjk'], check=True)
-        except subprocess.CalledProcessError:
-            st.warning("无法安装字体，可能需要管理员权限。图表中文显示可能不正常。")
-        except FileNotFoundError:
-            st.warning("未找到apt-get命令，请手动安装fonts-noto-cjk包。")
-        
-        plt.rcParams['font.sans-serif'] = ['Noto Sans CJK JP', 'Noto Sans CJK SC', 'Noto Sans CJK TC', 'DengXian', 'SimHei', 'SimSun', 'WenQuanYi Micro Hei', 'FangSong_GB2312', 'KaiTi_GB2312']
-    else:  # Windows
-        plt.rcParams['font.sans-serif'] = ['Microsoft YaHei', 'DengXian', 'SimSun', 'SimHei', 'KaiTi', 'FangSong']
-    plt.rcParams['axes.unicode_minus'] = False
-
-    # Create high-resolution figure
-    plt.figure(figsize=(12, len(merchant_spending) / 66 * 18), dpi=500)
-    
-    # Set higher quality settings
-    plt.rcParams['figure.dpi'] = 500
-    plt.rcParams['savefig.dpi'] = 500
-    plt.rcParams['figure.figsize'] = [12, len(merchant_spending) / 66 * 18]
-    plt.rcParams['figure.autolayout'] = True
-    
-    # Create horizontal bar plot
-    plt.barh(range(len(merchant_spending)), merchant_spending)
-    
-    # Add value labels on the bars with adjusted font size for high DPI
-    for i, value in enumerate(merchant_spending):
-        plt.text(value + 0.01 * max(merchant_spending), i, 
-                f'¥{value:.2f}', va='center', ha='left', fontsize=6)
-    
-    # Customize the plot with adjusted font sizes
-    plt.yticks(range(len(merchant_spending)), merchant_spending.index, fontsize=8)
-    plt.xlabel('消费金额（元）', fontsize=10)
-    plt.title('各窗口消费总额', fontsize=12)
-    plt.xlim(0, 1.2 * max(merchant_spending))
-    
-    # Adjust layout to prevent label cutoff
-    plt.tight_layout()
-    
-    return plt.gcf()
-
-def plot_monthly_expenditure(monthly_expenditure):
-    """Create a compact monthly expenditure chart."""
-    system = platform.system()
-    if system == 'Darwin':
-        plt.rcParams['font.sans-serif'] = ['Arial Unicode MS']
-    elif system == 'Linux':
-        plt.rcParams['font.sans-serif'] = ['Noto Sans CJK SC', 'Droid Sans Fallback', 'DejaVu Sans']
-    else:
-        plt.rcParams['font.sans-serif'] = ['Microsoft YaHei', 'DengXian', 'SimSun', 'SimHei']
-    plt.rcParams['axes.unicode_minus'] = False
-
-    labels = [month.strftime('%Y-%m') for month in monthly_expenditure.index]
-    values = monthly_expenditure.to_list()
-    width = max(8, len(labels) * 0.75)
-    fig, ax = plt.subplots(figsize=(width, 4.5), dpi=150)
-    bars = ax.bar(labels, values, color='#4f86c6', width=0.65)
-
-    ax.set_title('每月消费金额')
-    ax.set_xlabel('月份')
-    ax.set_ylabel('消费金额（元）')
-    ax.grid(axis='y', alpha=0.2)
-    ax.tick_params(axis='x', rotation=45)
-
-    for bar, value in zip(bars, values):
-        ax.annotate(
-            f'¥{value:.2f}',
-            (bar.get_x() + bar.get_width() / 2, bar.get_height()),
-            xytext=(0, 3),
-            textcoords='offset points',
-            ha='center',
-            va='bottom',
-            fontsize=8,
-        )
-
-    fig.tight_layout()
-    return fig
 
 def _clear_auth_inputs():
     """Clear one-time secret widgets and pending callback values."""
@@ -219,7 +130,7 @@ def _render_llm_settings():
     selected_default = pending or state.get('selected') or '__new__'
     if selected_default not in options:
         selected_default = '__new__'
-    if st.session_state.get('llm_profile_choice') not in options:
+    if pending or st.session_state.get('llm_profile_choice') not in options:
         st.session_state['llm_profile_choice'] = selected_default
     selected_id = st.selectbox(
         "已保存配置",
@@ -230,13 +141,19 @@ def _render_llm_settings():
     selected = profiles.get(selected_id)
     if selected:
         select_profile(selected_id)
-    provider_default = selected['provider'] if selected else 'DeepSeek'
+    provider_default = selected['provider'] if selected else DEFAULT_PROVIDER
     provider_key = f"llm_provider_{selected_id}"
     provider = st.selectbox(
         "服务商预设", list(PRESETS),
         index=list(PRESETS).index(provider_default), key=provider_key,
     )
     preset = PRESETS[provider]
+    if provider == '清华DeepSeek':
+        st.info(
+            "清华大学部署的DeepSeek，在读师生登录后可免费使用，"
+            "[点击跳转](https://madmodel.cs.tsinghua.edu.cn/)"
+            "后点击右下角“API使用指南”获取token（API key）"
+        )
     use_saved_values = selected is not None and provider == selected['provider']
     scope = f"{selected_id}_{provider}"
     name_scope = selected_id if selected else f"new_{provider}"
@@ -257,17 +174,19 @@ def _render_llm_settings():
         value=model_default,
         key=f"llm_model_{scope}",
     )
+    # Never reuse a saved key for a different provider or API endpoint.
+    same_endpoint = use_saved_values and base_url.strip().rstrip("/") == base_default.rstrip("/")
+    saved_api_key = load_profile_api_key(selected_id) if same_endpoint else ""
     api_key_input = st.text_input(
         "API Key",
         value="",
         type="password",
-        placeholder="已保存的密钥不会显示；留空则继续使用",
+        placeholder="已保存密钥，留空则继续使用" if saved_api_key else "请输入 API Key",
         key=f"llm_api_key_{scope}",
     )
-    saved_api_key = load_profile_api_key(selected_id) if selected else ""
     active_api_key = api_key_input or saved_api_key
     save_col, delete_col = st.columns(2)
-    if save_col.button("保存配置", key='save_llm_profile', use_container_width=True):
+    if save_col.button("保存配置", key='save_llm_profile', width='stretch'):
         try:
             saved = save_profile(
                 selected_id if selected else None,
@@ -280,7 +199,7 @@ def _render_llm_settings():
             st.session_state['_pending_llm_profile_selection'] = saved['id']
             st.rerun()
     if delete_col.button(
-        "删除配置", key='delete_llm_profile', use_container_width=True,
+        "删除配置", key='delete_llm_profile', width='stretch',
         disabled=selected is None,
     ):
         try:
@@ -361,9 +280,10 @@ def main():
     auth_mode = '账号密码登录'
     if get_data_online:
         # Outside the form so changing modes immediately updates its fields.
+        st.session_state.setdefault('auth_mode', '账号密码登录')
         auth_mode = st.radio(
             "认证方式", ['手动输入 servicehall', '账号密码登录'],
-            horizontal=True, index=1, key='auth_mode', on_change=_reset_auth_flow,
+            horizontal=True, index=None, key='auth_mode', on_change=_reset_auth_flow,
         )
         st.caption("密码和验证码仅用于认证，提交后清空，不写入文件或发送给 AI。")
     auth_challenge = st.session_state.get('_auth_challenge')
@@ -627,9 +547,7 @@ def main():
                     metric_col2.metric("月平均消费", f"¥{monthly_expenditure.mean():.2f}")
                     metric_col3.metric("统计月数", len(monthly_expenditure))
 
-                    monthly_fig = plot_monthly_expenditure(monthly_expenditure)
-                    st.pyplot(monthly_fig, width='stretch')
-                    plt.close(monthly_fig)
+                    st.image(plot_monthly_expenditure(monthly_expenditure), width='stretch')
 
                     monthly_table = monthly_expenditure.rename('消费金额（元）').reset_index()
                     monthly_table.columns = ['月份', '消费金额（元）']
@@ -742,11 +660,8 @@ def main():
                                 unsafe_allow_html=True,
                             )
 
-                    # Add this section where you want to display the plot
                     st.subheader("💰 细细细则")
-                    fig = plot_merchant_spending(df_raw)
-                    st.pyplot(fig)
-                    plt.close()
+                    st.image(plot_merchant_spending(df_raw), width='stretch')
                     st.markdown("", unsafe_allow_html=True)
 
                     # 4. 最逆天的记录
@@ -758,7 +673,7 @@ def main():
                         st.caption("确认侧边栏中的服务商、模型和密钥后，点击按钮调用 AI 生成评论。")
                         generate_comments = st.button(
                             "开始生成", key="generate_ai_comments", type="primary",
-                            use_container_width=True,
+                            width='stretch',
                         )
                         if generate_comments:
                             earliest_prompt = get_eat_habbit_prompt(username, earliest)

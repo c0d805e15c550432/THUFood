@@ -9,7 +9,13 @@ from utils.app_paths import config_dir
 from utils.secure_store import delete_secret, get_secret, set_secret
 
 
+DEFAULT_PROVIDER = "清华DeepSeek"
 PRESETS = {
+    DEFAULT_PROVIDER: {
+        "protocol": "openai",
+        "base_url": "https://madmodel.cs.tsinghua.edu.cn/v1/chat/completions",
+        "model": "DeepSeek-V4.1-Flash",
+    },
     "DeepSeek": {
         "protocol": "openai", "base_url": "https://api.deepseek.com", "model": "deepseek-v4-flash",
     },
@@ -109,6 +115,10 @@ def save_profile(profile_id, name, provider, base_url, model, api_key=""):
     for existing in state["profiles"]:
         if existing["name"].casefold() == name.casefold() and existing["id"] != profile_id:
             raise ProfileStoreError("已存在同名配置。")
+        if existing["id"] == profile_id and not api_key and (
+            existing["provider"] != provider or existing["base_url"].rstrip("/") != base_url.rstrip("/")
+        ) and load_profile_api_key(profile_id):
+            raise ProfileStoreError("切换服务商或接口时，请重新输入 API Key，或新建配置。")
     profile_id = profile_id or uuid.uuid4().hex
     if api_key and not set_secret("LLMApiKey", profile_id, api_key):
         raise ProfileStoreError("无法将 API Key 写入系统凭据库，请确认已安装 keyring 且系统凭据服务可用。")

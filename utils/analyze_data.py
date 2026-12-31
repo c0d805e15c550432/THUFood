@@ -1,7 +1,4 @@
-import platform
 import pandas as pd
-import matplotlib.pyplot as plt
-from sklearn.preprocessing import MinMaxScaler
 
 def get_time_bounds(df):
     earliest = df.loc[df['time_only'].idxmin()]
@@ -62,6 +59,9 @@ def get_max_cost(df):
     return df.loc[df['txamt'].idxmax()]
 
 def analyze_patterns(df):
+    # Only this standalone analysis needs scikit-learn.
+    from sklearn.preprocessing import MinMaxScaler
+
     def get_meal_type(hour):
         if 5 <= hour < 10: return '早餐'
         elif 10 <= hour < 15: return '午餐'
@@ -101,6 +101,9 @@ def analyze_patterns(df):
     return monthly_stats
 
 def _plot_patterns(stats):
+    import platform
+    import matplotlib.pyplot as plt
+
     # 设置字体
     font = ('Arial Unicode MS' if platform.system() == "Darwin" else
             'Droid Sans Fallback' if platform.system() == "Linux" else

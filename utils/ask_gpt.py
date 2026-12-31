@@ -3,6 +3,8 @@
 import requests
 from openai import OpenAI
 
+from utils.llm_profiles import DEFAULT_PROVIDER, PRESETS
+
 
 class AIRequestError(RuntimeError):
     """Safe UI-facing failure that never contains credentials or response bodies."""
@@ -38,9 +40,10 @@ def _anthropic_chat(prompt, model, api_key, base_url):
 
 
 def ask_gpt(prompt, model=None, api_key=None, base_url=None, protocol="openai"):
-    model = model or "deepseek-v4-flash"
+    default = PRESETS[DEFAULT_PROVIDER]
+    model = default["model"] if model is None else model.strip()
     api_key = api_key or ""
-    base_url = base_url or "https://api.deepseek.com"
+    base_url = default["base_url"] if base_url is None else base_url.strip()
     if not model or not base_url:
         raise AIRequestError("模型和 Base URL 不能为空。")
     if not api_key and "localhost" not in base_url and "127.0.0.1" not in base_url:
@@ -50,7 +53,9 @@ def ask_gpt(prompt, model=None, api_key=None, base_url=None, protocol="openai"):
             return _anthropic_chat(prompt, model, api_key, base_url)
         if protocol != "openai":
             raise ValueError("Unsupported protocol")
-        client = OpenAI(api_key=api_key or "ollama", base_url=base_url)
+        # The SDK appends /chat/completions even when the preset is a full URL.
+        api_root = base_url.rstrip("/").removesuffix("/chat/completions")
+        client = OpenAI(api_key=api_key or "ollama", base_url=api_root)
         response = client.chat.completions.create(
             model=model,
             messages=[{"role": "user", "content": prompt}],

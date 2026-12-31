@@ -1,55 +1,38 @@
+"""Build the desktop app without bundling local records or credential files."""
+
+from pathlib import Path
+
 import PyInstaller.__main__
-import platform
-import os
-import shutil
 
-# Clean up previous build
-if os.path.exists('dist'):
-    shutil.rmtree('dist')
-if os.path.exists('build'):
-    shutil.rmtree('build')
 
-system = platform.system()
-sep = ';' if system == 'Windows' else ':'
+ROOT = Path(__file__).resolve().parent
 
-# Define data to include
-# Format: 'source_path{sep}dest_path'
-datas = [
-    f'st.py{sep}.',
-    f'utils{sep}utils',
-]
 
-# PyInstaller arguments (minimize collected modules to reduce bundle size)
-args = [
-    'run_app.py',
-    '--name=THU-Food-Summary',
-    '--onefile',
-    '--clean',
-    '--collect-all=streamlit',
-    '--collect-all=pandas',
-    '--collect-all=matplotlib',
-    '--collect-all=sklearn',
-    '--collect-all=keyring',
-    '--hidden-import=streamlit',
-    '--hidden-import=Crypto.Cipher.AES',
-    '--hidden-import=Crypto.Util.Padding',
-    '--hidden-import=openai',
-    '--hidden-import=requests',
-    '--hidden-import=gmalg',
-    '--hidden-import=keyring',
-    '--hidden-import=platformdirs',
-    '--hidden-import=matplotlib.pyplot',
-    '--hidden-import=sklearn.preprocessing'
-]
+def build():
+    PyInstaller.__main__.run([
+        str(ROOT / "run_app.py"),
+        "--name=THU-Food-Summary",
+        "--onefile",
+        "--noconfirm",
+        "--distpath", str(ROOT / "dist"),
+        "--workpath", str(ROOT / "build"),
+        "--specpath", str(ROOT / "build"),
+        "--paths", str(ROOT),
+        # Streamlit runs the script from disk. Analyze its imports as well.
+        "--add-data", f"{ROOT / 'st.py'}:.",
+        "--add-data", f"{ROOT / 'utils' / 'styles.css'}:utils",
+        "--hidden-import=st",
+        "--collect-data=streamlit",
+        "--copy-metadata=streamlit",
+        # Streamlit injects this import into the script at runtime.
+        "--hidden-import=streamlit.runtime.scriptrunner.magic_funcs",
+        "--hidden-import=matplotlib.backends.backend_svg",
+        # Only the standalone analyze_patterns helper uses scikit-learn.
+        "--exclude-module=sklearn",
+        "--exclude-module=scipy",
+        "--exclude-module=tkinter",
+    ])
 
-# On Unix-like systems we can strip the binary to reduce size
-if system != 'Windows':
-    args.append('--strip')
 
-# Add data arguments
-for data in datas:
-    args.append(f'--add-data={data}')
-
-print(f"Building for {system} with args: {args}")
-
-PyInstaller.__main__.run(args)
+if __name__ == "__main__":
+    build()

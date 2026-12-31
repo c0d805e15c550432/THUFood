@@ -54,7 +54,16 @@
 
 ### AI 评论配置
 
-侧边栏可保存并快速切换多套 AI 配置。内置 DeepSeek（首选）、OpenAI、Claude、Grok、Ollama、Gemini、千问、智谱、Kimi、MiniMax 和并行智算云预设；Base URL 与模型名称均可编辑。配置名称、接口和模型保存在用户配置目录，API Key 保存在系统安全凭据库，不写入配置 JSON 或日志。打开 AI 开关只会显示配置和评论区域；只有点击报告底部的“开始生成”按钮才会请求模型，普通页面刷新不会重复生成。模型名称可能随供应商更新，请以各平台当前控制台为准。
+在侧边栏打开“启用 AI 生成评论”。新建配置默认选择 **清华DeepSeek**，已有配置会保留上次的选择。
+
+清华大学部署的DeepSeek，在读师生登录后可免费使用，[点击跳转](https://madmodel.cs.tsinghua.edu.cn/)后点击右下角“API使用指南”获取token（API key）
+
+- Base URL 为 `https://madmodel.cs.tsinghua.edu.cn/v1/chat/completions`
+- Model 为 `DeepSeek-V4.1-Flash`
+
+侧边栏也保留了 DeepSeek、OpenAI、Claude、Grok、Ollama、Gemini、千问、智谱、Kimi、MiniMax 和并行智算云预设。Base URL 与模型名称均可编辑。配置名称、接口和模型保存在用户配置目录，API Key 保存在系统凭据库。切换服务商或接口时，请重新填写对应的密钥或新建配置。
+
+只有点击报告底部的“开始生成”按钮，程序才会将姓名及最早、最晚和最贵三顿饭的记录发送给所选模型。普通页面刷新不会重复生成。
 
 ### 持久化目录
 
@@ -68,6 +77,17 @@
 Linux 未设置 XDG 变量时，默认分别使用 `~/.config/THUFood` 和 `~/.local/share/THUFood`。如需便携部署，可以在真正的系统环境变量中设置 `THUFOOD_CONFIG_DIR` 和 `THUFOOD_DATA_DIR`；程序不再读取项目目录中的 `.env` 文件。
 
 
+
+## Windows 单文件版
+
+只需分发 `dist\THU-Food-Summary.exe`。双击后等待浏览器打开本机页面，使用期间保留控制台窗口，退出时在窗口中按 `Ctrl+C`。如果浏览器没有自动打开，请复制控制台显示的 URL。首次启动会临时解包，无需另装 Python。请勿随程序分发个人配置、密钥或消费记录。
+
+如需从源码重新打包，在项目根目录使用独立 Python 环境执行以下命令。
+
+```powershell
+python -m pip install -r requirements.txt "pyinstaller>=6"
+python build.py
+```
 
 ## 本地部署
 
